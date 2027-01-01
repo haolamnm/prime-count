@@ -1,0 +1,10 @@
+=== wazero v1 (compiler, 100 trials, 16 check + 5 timed pairs of fresh instances, Apple M5 arm64) ===
+blood-stock.wasm          size= 8432 B  p10=0.14288 ms  median=0.18358 ms  p90=0.22150 ms
+blood-slim.wasm           size= 5664 B  p10=0.06688 ms  median=0.07037 ms  p90=0.07646 ms
+c-slim.wasm               size= 4547 B  p10=0.06246 ms  median=0.06279 ms  p90=0.06608 ms
+rust-slim.wasm            size= 4922 B  p10=0.06804 ms  median=0.06888 ms  p90=0.07233 ms
+=== wazero v1 (interpreter, 30 trials, 16 check + 5 timed pairs of fresh instances, Apple M5 arm64) ===
+blood-stock.wasm          size= 8432 B  p10=9.25829 ms  median=9.33367 ms  p90=9.61221 ms
+blood-slim.wasm           size= 5664 B  p10=9.19096 ms  median=9.25437 ms  p90=9.34192 ms
+c-slim.wasm               size= 4547 B  p10=7.65904 ms  median=7.71292 ms  p90=7.91221 ms
+rust-slim.wasm            size= 4922 B  p10=8.44571 ms  median=8.46687 ms  p90=8.50075 ms

@@ -1,0 +1,4 @@
+Package {
+    name: "pc_v2"
+    entry: "pc_v2.main"
+}

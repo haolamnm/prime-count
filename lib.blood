@@ -180,7 +180,6 @@ pub fn solve(n_in: i64) -> i64 {
 
     let recip35: [u64; 128] = [0u64; 128]
     let pq: [u32; 128] = [0u32; 128]
-    let s1: i64 = 0
     let q2310_0 = n.wrapping_mul(MAGIC_2310) >> 35
     let rem_0 = n.wrapping_sub(q2310_0.wrapping_mul(2310))
     let b_0 = rem_0.wrapping_mul(MAGIC_30) >> 32
@@ -188,7 +187,7 @@ pub fn solve(n_in: i64) -> i64 {
     let sh_0 = ((b_0 & 7) << 3) & 63
     let r30_0 = rem_0.wrapping_sub(b_0.wrapping_mul(30))
     let m_0 = (1u64 << sh_0).wrapping_sub(1) | (w30_le[r30_0 & 31].to_u64() << sh_0)
-    s1 = q2310_0.wrapping_mul(480)
+    let s1: i64 = q2310_0.wrapping_mul(480)
         .wrapping_add(w5_pre[w_0 & 15].to_u64())
         .wrapping_add(std.u64.popcount(w5_words[w_0 & 15] & m_0))
         .to_i64()
@@ -343,28 +342,39 @@ pub fn solve(n_in: i64) -> i64 {
         let p2 = p.wrapping_mul(p)
         let inv_p = recip35[ei & 127]
         let m_lo = (y.wrapping_mul(inv_p) >> 35).wrapping_add(1)
-        let qi = a
+        let q_triv = pq[ei & 127].to_u64().wrapping_mul(inv_p) >> 35
+        let lo_triv = if q_triv > p { q_triv } else { p }
+        let lo_triv2 = if lo_triv > m_lo.wrapping_sub(1) { lo_triv } else { m_lo.wrapping_sub(1) }
+        let qi_end: u64 = if lo_triv2 < y {
+            let b_t = lo_triv2.wrapping_mul(MAGIC_30) >> 32
+            let w_t = b_t >> 3
+            let sh_t = ((b_t & 7) << 3) & 63
+            let r30_t = lo_triv2.wrapping_sub(b_t.wrapping_mul(30))
+            let mk_t = (1u64 << sh_t).wrapping_sub(1) | (w30_le[r30_t & 31].to_u64() << sh_t)
+            let pi_t = word_pre[w_t & 255].to_u64()
+                .wrapping_add(std.u64.popcount(sieve[w_t & 255] & mk_t))
+                .wrapping_add(4)
+            s2 = s2.wrapping_add(a.wrapping_sub(pi_t).to_i64())
+            pi_t
+        } else {
+            a
+        }
+        let qi = qi_end
         while qi > ei {
             let qv = primes[qi & 511].to_u64()
             if qv < m_lo { break }
             let xm = pq[qi & 127].to_u64().wrapping_mul(inv_p) >> 35
             if xm >= p2 { break }
-            if xm < p {
-                if xm >= 1 {
-                    s2 = s2.wrapping_add(1)
-                }
-            } else {
-                let b_idx = xm.wrapping_mul(MAGIC_30) >> 32
-                let w_idx = b_idx >> 3
-                let sub_b = b_idx & 7
-                let r30 = xm.wrapping_sub(b_idx.wrapping_mul(30))
-                let shift = (sub_b << 3) & 63
-                let mask = (1u64 << shift).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << shift)
-                let pi_xm = word_pre[w_idx & 255].to_u64()
-                    .wrapping_add(std.u64.popcount(sieve[w_idx & 255] & mask))
-                    .wrapping_add(4)
-                s2 = s2.wrapping_add(pi_xm.wrapping_sub(ei).wrapping_add(2).to_i64())
-            }
+            let b_idx = xm.wrapping_mul(MAGIC_30) >> 32
+            let w_idx = b_idx >> 3
+            let sub_b = b_idx & 7
+            let r30 = xm.wrapping_sub(b_idx.wrapping_mul(30))
+            let shift = (sub_b << 3) & 63
+            let mask = (1u64 << shift).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << shift)
+            let pi_xm = word_pre[w_idx & 255].to_u64()
+                .wrapping_add(std.u64.popcount(sieve[w_idx & 255] & mask))
+                .wrapping_add(4)
+            s2 = s2.wrapping_add(pi_xm.wrapping_sub(ei).wrapping_add(2).to_i64())
             qi = qi.wrapping_sub(1)
         }
         ei = ei.wrapping_add(1)

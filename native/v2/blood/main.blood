@@ -1,0 +1,636 @@
+namespace pc_v2
+
+const M6: u64 = 30030
+const M6_HALF: u64 = 15015
+const PHI6: u64 = 5760
+const PAT_LEN: u64 = 1001
+const HALF_WORDS: u64 = 63
+const BLK_WORDS: u64 = 16
+const BLK_SHIFT: u64 = 4
+const CBRT_MAX: u64 = 2642245
+
+@inline(always)
+fn w30_bit_of(r: u64) -> u64 {
+    match r {
+        1 => 0,
+        7 => 1,
+        11 => 2,
+        13 => 3,
+        17 => 4,
+        19 => 5,
+        23 => 6,
+        29 => 7,
+        _ => 8,
+    }
+}
+
+@inline(always)
+fn w30_le_of(r: u64) -> u64 {
+    if r == 0 {
+        0
+    } else if r < 7 {
+        1
+    } else if r < 11 {
+        3
+    } else if r < 13 {
+        7
+    } else if r < 17 {
+        15
+    } else if r < 19 {
+        31
+    } else if r < 23 {
+        63
+    } else if r < 29 {
+        127
+    } else {
+        255
+    }
+}
+
+@inline(always)
+fn wheel_res(j: u64) -> u64 {
+    match j {
+        0 => 1,
+        1 => 7,
+        2 => 11,
+        3 => 13,
+        4 => 17,
+        5 => 19,
+        6 => 23,
+        _ => 29,
+    }
+}
+
+fn icbrt_u64(n: u64) -> u64 {
+    if n < 8 {
+        return if n > 0 { 1 } else { 0 }
+    }
+    let lo: u64 = 0
+    let hi: u64 = 1
+    while hi <= CBRT_MAX && hi * hi * hi <= n {
+        lo = hi
+        hi = hi << 1
+    }
+    if hi > 2642246 {
+        hi = 2642246
+    }
+    while lo + 1 < hi {
+        let mid = lo + ((hi - lo) >> 1)
+        if mid <= CBRT_MAX && mid * mid * mid <= n {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    lo
+}
+
+fn small_pi_odd(n: u64) -> u64 {
+    if n < 2 {
+        return 0
+    }
+    if n == 2 {
+        return 1
+    }
+    let lim = (n - 1) >> 1
+    let sieve = Vec.filled<u8>(lim + 1, 1u8)
+    let r = std.u64.isqrt(n)
+    let r_lim = (r - 1) >> 1
+    let i: u64 = 1
+    while i <= r_lim {
+        if sieve[i] != 0u8 {
+            let p = (i << 1) + 1
+            let j = (p * p - 1) >> 1
+            while j <= lim {
+                sieve[j] = 0u8
+                j = j + p
+            }
+        }
+        i = i + 1
+    }
+    let total: u64 = 0
+    for k in 0..(lim + 1) {
+        total = total + sieve[k].to_u64()
+    }
+    total
+}
+
+fn primes_up_to(limit: u64) -> Vec<u64> {
+    let primes = Vec.new<u64>()
+    primes.push(0)
+    if limit < 2 {
+        return primes
+    }
+    let odd_lim = (limit - 1) >> 1
+    let sieve = Vec.filled<u8>(odd_lim + 1, 1u8)
+    let r = std.u64.isqrt(limit)
+    let r_lim = (r - 1) >> 1
+    let i: u64 = 1
+    while i <= r_lim {
+        if sieve[i] != 0u8 {
+            let p = (i << 1) + 1
+            let j = (p * p - 1) >> 1
+            while j <= odd_lim {
+                sieve[j] = 0u8
+                j = j + p
+            }
+        }
+        i = i + 1
+    }
+    primes.push(2)
+    let k: u64 = 1
+    while k <= odd_lim {
+        if sieve[k] != 0u8 {
+            primes.push((k << 1) + 1)
+        }
+        k = k + 1
+    }
+    primes
+}
+
+fn bisect_right(primes: [u64], len: u64, x: u64) -> u64 {
+    let lo: u64 = 1
+    let hi = len + 1
+    while lo < hi {
+        let mid = lo + ((hi - lo) >> 1)
+        if primes[mid] <= x {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    lo - 1
+}
+
+@inline(always)
+@overflow(wrap)
+fn pack_word_at(src: [u8], base: u64) -> u64
+    requires src.len() - base >= 8
+{
+    src[base].to_u64()
+        | (src[base + 1].to_u64() << 8)
+        | (src[base + 2].to_u64() << 16)
+        | (src[base + 3].to_u64() << 24)
+        | (src[base + 4].to_u64() << 32)
+        | (src[base + 5].to_u64() << 40)
+        | (src[base + 6].to_u64() << 48)
+        | (src[base + 7].to_u64() << 56)
+}
+
+@inline(always)
+@overflow(wrap)
+fn phi6_half(r: u64, w6_words: [u64], w6_pre: [u16]) -> u64
+    requires w6_words.len() >= HALF_WORDS
+    requires w6_pre.len() >= HALF_WORDS
+    requires r <= M6_HALF
+{
+    let b = r / 30
+    let rem = r - b * 30
+    let w = b >> 3
+    let sh = (b & 7) << 3
+    let mask = ((1u64 << sh) - 1) | (w30_le_of(rem) << sh)
+    w6_pre[w].to_u64() + std.u64.popcount(w6_words[w] & mask)
+}
+
+@inline(always)
+@overflow(wrap)
+fn phi6(x: u64, w6_words: [u64], w6_pre: [u16]) -> u64
+    requires w6_words.len() >= HALF_WORDS
+    requires w6_pre.len() >= HALF_WORDS
+{
+    let q = x / M6
+    let r = x - q * M6
+    if r <= M6_HALF {
+        q * PHI6 + phi6_half(r, w6_words, w6_pre)
+    } else {
+        q * PHI6 + (PHI6 - phi6_half(M6 - 1 - r, w6_words, w6_pre))
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn bit_prefix(x: u64, words: [u64], word_pre: [u32], n_words: u64) -> u64
+    requires words.len() >= n_words
+    requires word_pre.len() >= n_words
+{
+    let b = x / 30
+    let rem = x - b * 30
+    let w = b >> 3
+    if w >= n_words {
+        return 0
+    }
+    let sh = (b & 7) << 3
+    let mask = ((1u64 << sh) - 1) | (w30_le_of(rem) << sh)
+    word_pre[w].to_u64() + std.u64.popcount(words[w] & mask)
+}
+
+@inline(always)
+@overflow(wrap)
+fn bit_prefix_bit(x: u64, words: [u64], bit: [u32], n_words: u64, n_blocks: u64) -> u64
+    requires words.len() >= n_words
+    requires bit.len() > n_blocks
+    requires n_words > 0
+{
+    let b = x / 30
+    let rem = x - b * 30
+    let w = b >> 3
+    if w >= n_words {
+        return 0
+    }
+    let blk = w >> BLK_SHIFT
+    let acc: u64 = 0
+    let idx = if blk <= n_blocks { blk } else { n_blocks }
+    while idx > 0 && idx <= n_blocks {
+        acc = acc + bit[idx].to_u64()
+        idx = idx & (idx - 1)
+    }
+    let start = blk << BLK_SHIFT
+    while start < w {
+        acc = acc + std.u64.popcount(words[start])
+        start = start + 1
+    }
+    let sh = (b & 7) << 3
+    let mask = ((1u64 << sh) - 1) | (w30_le_of(rem) << sh)
+    acc + std.u64.popcount(words[w] & mask)
+}
+
+@inline(always)
+@overflow(wrap)
+fn clear_bit_fenwick(b_idx: u64, bit_r: u64, mut words: [u64], mut bit: [u32], n_words: u64, n_blocks: u64)
+    requires words.len() >= n_words
+    requires bit.len() > n_blocks
+{
+    let wi = b_idx >> 3
+    if wi >= n_words {
+        return
+    }
+    let bpos = ((b_idx & 7) << 3) + bit_r
+    let bm = 1u64 << bpos
+    let cur = words[wi]
+    if (cur & bm) != 0 {
+        words[wi] = cur ^ bm
+        let t = (wi >> BLK_SHIFT) + 1
+        while t <= n_blocks {
+            bit[t] = bit[t] - 1u32
+            t = t + (t & (0u64 - t))
+        }
+    }
+}
+
+@overflow(wrap)
+fn clear_prime(p: u64, mut words: [u64], mut bit: [u32], n_words: u64, n_blocks: u64, n_bytes: u64)
+    requires words.len() >= n_words
+    requires bit.len() > n_blocks
+{
+    let pb = p / 30
+    if pb < n_bytes {
+        clear_bit_fenwick(pb, w30_bit_of(p - pb * 30), mut words, mut bit, n_words, n_blocks)
+    }
+    let base = pb * 30
+    for j in 0..8 {
+        let k = base + wheel_res(j)
+        if k < p {
+            k = k + 30
+        }
+        let first = k * p
+        let b_idx = first / 30
+        let bit_r = w30_bit_of(first - b_idx * 30)
+        while b_idx < n_bytes {
+            clear_bit_fenwick(b_idx, bit_r, mut words, mut bit, n_words, n_blocks)
+            b_idx = b_idx + p
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn clear_lane_fast(mut words: [u64], n_words: u64, start: u64, step: u64, bit_r: u64)
+    requires words.len() >= n_words
+    requires step > 0
+{
+    let b_idx = start
+    while true {
+        let wi = b_idx >> 3
+        if wi >= n_words {
+            break
+        }
+        let bpos = ((b_idx & 7) << 3) + bit_r
+        let cur = words[wi]
+        words[wi] = cur & (18446744073709551615u64 ^ (1u64 << bpos))
+        b_idx = b_idx + step
+    }
+}
+
+@overflow(wrap)
+fn clear_prime_fast(p: u64, mut words: [u64], n_words: u64, n_bytes: u64)
+    requires words.len() >= n_words
+    requires p > 0
+{
+    let pb = p / 30
+    if pb < n_bytes && (pb >> 3) < n_words {
+        let wi = pb >> 3
+        let bpos = ((pb & 7) << 3) + w30_bit_of(p - pb * 30)
+        words[wi] = words[wi] & (18446744073709551615u64 ^ (1u64 << bpos))
+    }
+    let base = pb * 30
+    for j in 0..8 {
+        let k = base + wheel_res(j)
+        if k < p {
+            k = k + 30
+        }
+        let first = k * p
+        let b_idx = first / 30
+        let bit_r = w30_bit_of(first - b_idx * 30)
+        clear_lane_fast(mut words, n_words, b_idx, p, bit_r)
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn fill_presieve_words(mut words: [u64], pat: [u8], n_words: u64)
+    requires words.len() >= n_words
+    requires pat.len() >= PAT_LEN + 8
+{
+    let ppos: u64 = 0
+    for wi in 0..n_words {
+        words[wi] = pack_word_at(pat, ppos)
+        ppos = ppos + 8
+        if ppos >= PAT_LEN {
+            ppos = ppos - PAT_LEN
+        }
+    }
+}
+
+@inline(always)
+@overflow(wrap)
+fn build_word_pre(words: [u64], mut word_pre: [u32], n_words: u64)
+    requires words.len() >= n_words
+    requires word_pre.len() >= n_words
+{
+    let acc: u32 = 0u32
+    for wi in 0..n_words {
+        word_pre[wi] = acc
+        acc = acc + std.u64.popcount(words[wi]).to_u32()
+    }
+}
+
+fn s1_dfs(
+    primes: [u64],
+    a_pi: u64,
+    n: u64,
+    y: u64,
+    w6_words: [u64],
+    w6_pre: [u16],
+    m: u64,
+    mu: i64,
+    start_i: u64,
+) -> i64
+    requires w6_words.len() >= HALF_WORDS
+    requires w6_pre.len() >= HALF_WORDS
+{
+    let acc: i64 = 0
+    let i = start_i
+    while i <= a_pi {
+        let p = primes[i]
+        let nm = m * p
+        if nm > y {
+            break
+        }
+        let nmu = 0 - mu
+        acc = acc + nmu * phi6(n / nm, w6_words, w6_pre).to_i64()
+        if nm * p <= y {
+            acc = acc + s1_dfs(primes, a_pi, n, y, w6_words, w6_pre, nm, nmu, i + 1)
+        }
+        i = i + 1
+    }
+    acc
+}
+
+fn s2_dfs(
+    primes: [u64],
+    a_pi: u64,
+    n: u64,
+    y: u64,
+    words: [u64],
+    bit: [u32],
+    n_words: u64,
+    n_blocks: u64,
+    p: u64,
+    p2: u64,
+    m: u64,
+    mu: i64,
+    next_idx: u64,
+) -> i64
+    requires words.len() >= n_words
+    requires bit.len() > n_blocks
+    requires n_words > 0
+{
+    let acc: i64 = 0
+    let j = next_idx
+    while j <= a_pi {
+        let q = primes[j]
+        let nm = m * q
+        if nm > y {
+            break
+        }
+        let nmu = 0 - mu
+        if nm * p > y {
+            let x = n / (nm * p)
+            if x >= p2 {
+                acc = acc + nmu * bit_prefix_bit(x, words, bit, n_words, n_blocks).to_i64()
+            }
+        }
+        if nm * q <= y {
+            acc = acc + s2_dfs(primes, a_pi, n, y, words, bit, n_words, n_blocks, p, p2, nm, nmu, j + 1)
+        }
+        j = j + 1
+    }
+    acc
+}
+
+pub fn count_primes(n: u64) -> u64 {
+    if n < 16384 {
+        return small_pi_odd(n)
+    }
+    let sq = std.u64.isqrt(n)
+    let y = icbrt_u64(n)
+    let primes = primes_up_to(sq)
+    let b_pi = primes.len() - 1
+    let pv = primes.view_of()
+    let a_pi = bisect_right(pv, b_pi, y)
+
+    let pat = Vec.filled<u8>(PAT_LEN * 2, 255u8)
+    let sp: [u64; 3] = [7, 11, 13]
+    for si in 0..3 {
+        let p = sp[si]
+        let step = p << 1
+        let k = p
+        while k < M6 {
+            let bit_r = w30_bit_of(k % 30)
+            if bit_r < 8 {
+                let idx = k / 30
+                let m = (255u64 ^ (1u64 << bit_r)).to_u8()
+                pat[idx] = pat[idx] & m
+            }
+            k = k + step
+        }
+    }
+    for j in 0..PAT_LEN {
+        pat[PAT_LEN + j] = pat[j]
+    }
+    let pat_v = pat.view_of()
+
+    let w6_words = Vec.filled<u64>(HALF_WORDS, 0u64)
+    let w6_pre = Vec.filled<u16>(HALF_WORDS, 0u16)
+    let wacc6: u64 = 0
+    for wi in 0..HALF_WORDS {
+        let base = wi << 3
+        let word: u64 = 0
+        for bi in 0..8 {
+            let idx = base + bi
+            if idx < 501 {
+                word = word | (pat_v[idx].to_u64() << (bi << 3))
+            }
+        }
+        w6_words[wi] = word
+        w6_pre[wi] = wacc6.to_u16()
+        wacc6 = wacc6 + std.u64.popcount(word)
+    }
+    let w6w_v = w6_words.view_of()
+    let w6p_v = w6_pre.view_of()
+
+    let s1 = phi6(n, w6w_v, w6p_v).to_i64()
+        + s1_dfs(pv, a_pi, n, y, w6w_v, w6p_v, 1, 1, 7)
+
+    let max_x = n / (y + 1)
+    let n_bytes = (max_x / 30) + 1
+    let n_words = (n_bytes + 7) >> 3
+    let words = Vec.filled<u64>(n_words, 0u64)
+    let words_m = words.slice_mut(0, n_words)
+    fill_presieve_words(mut words_m, pat_v, n_words)
+
+    let n_blocks = (n_words + BLK_WORDS - 1) >> BLK_SHIFT
+    let bit = Vec.filled<u32>(n_blocks + 1, 0u32)
+    let bit_m = bit.slice_mut(0, n_blocks + 1)
+    for wi in 0..n_words {
+        let c = std.u64.popcount(words_m[wi]).to_u32()
+        let idx = (wi >> BLK_SHIFT) + 1
+        while idx <= n_blocks {
+            bit_m[idx] = bit_m[idx].wrapping_add(c)
+            idx = idx + (idx & (0u64.wrapping_sub(idx)))
+        }
+    }
+
+    let s2: i64 = 0
+    let first_fast = a_pi + 1
+    let i: u64 = 7
+    while i <= a_pi {
+        let p = pv[i]
+        let p2 = p * p
+        if p2 > y {
+            let lim = n / (p2 * p)
+            if lim > p {
+                let j = i + 1
+                while j <= a_pi {
+                    let q = pv[j]
+                    if q > lim {
+                        break
+                    }
+                    s2 = s2 + bit_prefix_bit(n / (p * q), words_m, bit_m, n_words, n_blocks).to_i64()
+                    j = j + 1
+                }
+            } else {
+                first_fast = i
+                break
+            }
+        } else {
+            s2 = s2 - s2_dfs(pv, a_pi, n, y, words_m, bit_m, n_words, n_blocks, p, p2, 1, 1, i + 1)
+        }
+        clear_prime(p, mut words_m, mut bit_m, n_words, n_blocks, n_bytes)
+        i = i + 1
+    }
+
+    let fi = first_fast
+    while fi <= a_pi {
+        clear_prime_fast(pv[fi], mut words_m, n_words, n_bytes)
+        fi = fi + 1
+    }
+
+    let word_pre = Vec.filled<u32>(n_words, 0u32)
+    let word_pre_m = word_pre.slice_mut(0, n_words)
+    build_word_pre(words_m, mut word_pre_m, n_words)
+
+    let ei: u64 = 7
+    while ei <= a_pi {
+        let p = pv[ei]
+        let p2 = p * p
+        if p2 > y {
+            let lim = n / (p2 * p)
+            let j_start = ei + 1
+            while j_start <= a_pi && pv[j_start] <= lim {
+                j_start = j_start + 1
+            }
+            let j = j_start
+            while j <= a_pi {
+                let q = pv[j]
+                let x = n / (p * q)
+                if x < p {
+                    s2 = s2 + (a_pi - j + 1).to_i64()
+                    break
+                }
+                let pi_x = if x <= y {
+                    bisect_right(pv, b_pi, x)
+                } else {
+                    bit_prefix(x, words_m, word_pre_m, n_words) + a_pi - 1
+                }
+                s2 = s2 + pi_x.to_i64() - ei.to_i64() + 2
+                j = j + 1
+            }
+        }
+        ei = ei + 1
+    }
+
+    let p2_sum: i64 = 0
+    let pi_i = a_pi + 1
+    while pi_i <= b_pi {
+        let q = n / pv[pi_i]
+        let pi_q = bit_prefix(q, words_m, word_pre_m, n_words) + a_pi - 1
+        p2_sum = p2_sum + pi_q.to_i64() - (pi_i - 1).to_i64()
+        pi_i = pi_i + 1
+    }
+
+    (s1 + s2 + a_pi.to_i64() - 1 - p2_sum).to_u64()
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let n = if args.len() > 0 { std.num.parse_u64(args[0])? } else { 10000000u64 }
+        let pi = count_primes(n)
+        std.sys.Stdio.write_out("n=${n} pi=${pi}\n")?
+    }
+}
+
+test "small and boundary counts" {
+    assert count_primes(0) == 0
+    assert count_primes(1) == 0
+    assert count_primes(2) == 1
+    assert count_primes(10) == 4
+    assert count_primes(100) == 25
+    assert count_primes(1000) == 168
+    assert count_primes(10000) == 1229
+    assert count_primes(16383) == 1900
+    assert count_primes(16384) == 1900
+    assert count_primes(100000) == 9592
+}
+
+test "large counts up to 10^10" {
+    assert count_primes(1000000) == 78498
+    assert count_primes(9999990) == 664578
+    assert count_primes(9999991) == 664579
+    assert count_primes(10000000) == 664579
+    assert count_primes(100000000) == 5761455
+    assert count_primes(123456789) == 7027260
+    assert count_primes(1000000000) == 50847534
+    assert count_primes(10000000000) == 455052511
+}

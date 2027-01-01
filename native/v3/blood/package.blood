@@ -1,0 +1,5 @@
+Package {
+    name: "pc_v3"
+    version: "0.1.0"
+    entry: "pc_v3.main"
+}
