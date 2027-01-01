@@ -2,7 +2,7 @@
 
 Exact prime counting (`pi(n)`) solvers and benchmarks in Blood, C, Rust, and Python. The repo covers two targets: the [Made with Blood WebAssembly benchmark](https://madewithblood.com/benchmarks/prime-count) (`solve(i64) -> i64`, `n <= 10,000,000`) and single-threaded native `pi(n)` up to `10^15` (`29,844,570,422,669`).
 
-Current verified rank on Made with Blood: **#1 at `0.163201 ms`** ([result](https://madewithblood.com/benchmarks/prime-count#run-prime-count_haolamnm_prime-count_verified), [project page](https://madewithblood.com/p/haolamnm/prime-count)), **67.5x faster** than `#2` (`11.014177 ms`).
+Current verified rank on Made with Blood: **#1 at `0.152004 ms`** ([result](https://madewithblood.com/benchmarks/prime-count#run-prime-count_haolamnm_prime-count_verified), [project page](https://madewithblood.com/p/haolamnm/prime-count)), **72.5x faster** than `#2` (`11.014177 ms`).
 
 ## WebAssembly (`solve(i64) -> i64`, `n <= 10,000,000`)
 
@@ -14,7 +14,7 @@ Local 100-trial `wazero v1` runs (`Apple M5` arm64, 16 check + 5 timed pairs cal
 
 | Impl | Target | Size | Memory | Median | p10 | Host |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| `haolamnm/prime-count` | Blood -> Wasm | 5,664 B | 64 KiB (1 page) | `0.163201 ms` | | MWB runner (verified #1) |
+| `haolamnm/prime-count` | Blood -> Wasm | 5,664 B | 64 KiB (1 page) | `0.152004 ms` | | MWB runner (verified #1) |
 | `@marwanainaili2307-web/brange` | Blood -> Wasm | | | `11.014177 ms` | | MWB runner (verified #2) |
 | `haolamnm/prime-count` (slim) | Blood -> Wasm | 5,664 B | 64 KiB (1 page) | `0.07037 ms` | `0.06688 ms` | Apple M5 arm64 |
 | `haolamnm/prime-count` (stock) | Blood -> Wasm | 8,432 B | 1,088 KiB (17 pages) | `0.18358 ms` | `0.14288 ms` | Apple M5 arm64 |

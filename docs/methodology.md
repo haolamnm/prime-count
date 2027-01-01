@@ -36,4 +36,4 @@ Benchmarks in this repository follow the fairness contract in [`anomalyco/blood-
 
 - Unlike `fibonacci` (which hashes big-integer outputs with SHA-256), `prime-count` outputs a single 64-bit integer, so there is no stdlib crypto confounder between Blood, C, and Rust.
 - Native and local Wasm runs were captured on an interactive `Apple M5` macOS workstation without CPU pinning or frequency locking. Differences under 5% fall within host noise.
-- The live `#1` (`0.163201 ms`) and `#2` (`11.014177 ms`) Made with Blood scores come from Made with Blood's shared Linux x64 runner, which is different hardware from the local `Apple M5` arm64 host.
+- The live `#1` (`0.152004 ms`) and `#2` (`11.014177 ms`) Made with Blood scores come from Made with Blood's shared Linux x64 runner, which is different hardware from the local `Apple M5` arm64 host.
