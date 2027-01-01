@@ -1,0 +1,5 @@
+native/bin/
+wasm/bin/
+*.linked.wasm
+.DS_Store
+.blood/

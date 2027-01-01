@@ -1,0 +1,8 @@
+{
+  "slug": "prime-count",
+  "name": "Prime Count",
+  "description": "Prime counting at the metal: 1-page sublinear Blood Wasm for pi(10^7) and single-core Deleglise-Rivat pi(10^14).",
+  "repo": "https://github.com/haolamnm/prime-count",
+  "tags": ["benchmark", "wasm", "math", "algorithms"],
+  "readme": "README.md"
+}

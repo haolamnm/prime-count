@@ -1,0 +1,410 @@
+namespace prime_count
+
+const MAGIC_30: u64 = 143165577
+const MAGIC_2310: u64 = 14874346
+const MAGIC_64_POW35: u64 = 34359738368
+
+@export("solve")
+pub fn solve(n_in: i64) -> i64 {
+    if n_in < 2 { return 0 }
+    if n_in == 2 { return 1 }
+    let n = n_in.to_u64()
+    let n32 = n.to_u32()
+
+    if n < 16384 {
+        let lim = n.wrapping_sub(1) >> 1
+        let bits: [u64; 128] = [0u64; 128]
+        let r: u32 = 1u32 << (32u32.wrapping_sub(n32.leading_zeros()).wrapping_add(1) >> 1 & 31)
+        while true {
+            let d = if r == 0u32 { 1u32 } else { r }
+            let nr = r.wrapping_add(n32 / d) >> 1
+            if nr >= r { break }
+            r = nr
+        }
+        let r_lim = r.to_u64().wrapping_sub(1) >> 1
+        let i: u64 = 1
+        while i <= r_lim {
+            let w = (i >> 6) & 127
+            let b = 1u64 << (i & 63)
+            if (bits[w] & b) == 0 {
+                let p = (i << 1).wrapping_add(1)
+                let j = p.wrapping_mul(p).wrapping_sub(1) >> 1
+                while j <= lim {
+                    let jw = (j >> 6) & 127
+                    bits[jw] = bits[jw] | (1u64 << (j & 63))
+                    j = j.wrapping_add(p)
+                }
+            }
+            i = i.wrapping_add(1)
+        }
+        let full_w = lim >> 6
+        let comp: u64 = 0
+        let k: u64 = 0
+        while k < full_w {
+            comp = comp.wrapping_add(std.u64.popcount(bits[k & 127]))
+            k = k.wrapping_add(1)
+        }
+        let rem = lim & 63
+        let tail_mask = (2u64 << rem).wrapping_sub(1)
+        comp = comp.wrapping_add(std.u64.popcount(bits[full_w & 127] & tail_mask))
+        return lim.wrapping_add(1).wrapping_sub(comp).to_i64()
+    }
+
+    let w30_bit: [u8; 32] = [
+        8, 0, 8, 8, 8, 8, 8, 1, 8, 8, 8, 2, 8, 3, 8, 8,
+        8, 4, 8, 5, 8, 8, 8, 6, 8, 8, 8, 8, 8, 7, 8, 8,
+    ]
+    let w30_le: [u8; 32] = [
+        0, 1, 1, 1, 1, 1, 1, 3, 3, 3, 3, 7, 7, 15, 15, 15,
+        15, 31, 31, 63, 63, 63, 63, 127, 127, 127, 127, 127, 127, 255, 255, 255,
+    ]
+
+    let sq32: u32 = 1u32 << (32u32.wrapping_sub(n32.leading_zeros()).wrapping_add(1) >> 1 & 31)
+    while true {
+        let d = if sq32 == 0u32 { 1u32 } else { sq32 }
+        let nsq = sq32.wrapping_add(n32 / d) >> 1
+        if nsq >= sq32 { break }
+        sq32 = nsq
+    }
+    let sq = sq32.to_u64()
+
+    let r3: u64 = 0
+    let hi3: u64 = 256
+    while hi3.wrapping_mul(hi3).wrapping_mul(hi3) <= n {
+        hi3 = hi3 << 1
+    }
+    while r3.wrapping_add(1) < hi3 {
+        let mid = r3.wrapping_add(hi3) >> 1
+        if mid.wrapping_mul(mid).wrapping_mul(mid) <= n {
+            r3 = mid
+        } else {
+            hi3 = mid
+        }
+    }
+
+    let y_cand = r3.wrapping_add(r3 >> 1)
+    let y_min = r3.wrapping_add(1)
+    let y_tmp = if y_cand > y_min { y_cand } else { y_min }
+    let y_cap = if y_tmp > 322 { 322 } else { y_tmp }
+    let y = if y_cap > sq { sq } else { y_cap }
+
+    let primes: [u16; 512] = [0u16; 512]
+    let comp_sq: [u64; 64] = [0u64; 64]
+    let b: u64 = 1
+    primes[1] = 2u16
+    let odd_lim = sq.wrapping_sub(1) >> 1
+    let sq_sq32: u32 = 1u32 << (32u32.wrapping_sub(sq32.leading_zeros()).wrapping_add(1) >> 1 & 31)
+    while true {
+        let d = if sq_sq32 == 0u32 { 1u32 } else { sq_sq32 }
+        let nsq = sq_sq32.wrapping_add(sq32 / d) >> 1
+        if nsq >= sq_sq32 { break }
+        sq_sq32 = nsq
+    }
+    let sq_sq = sq_sq32.to_u64()
+    let i: u64 = 1
+    while i <= odd_lim {
+        let w = (i >> 6) & 63
+        let bit = 1u64 << (i & 63)
+        if (comp_sq[w] & bit) == 0 {
+            let p = (i << 1).wrapping_add(1)
+            b = b.wrapping_add(1)
+            primes[b & 511] = p.to_u16()
+            if p <= sq_sq {
+                let j = p.wrapping_mul(p).wrapping_sub(1) >> 1
+                while j <= odd_lim {
+                    let jw = (j >> 6) & 63
+                    comp_sq[jw] = comp_sq[jw] | (1u64 << (j & 63))
+                    j = j.wrapping_add(p)
+                }
+            }
+        }
+        i = i.wrapping_add(1)
+    }
+
+    let a: u64 = 0
+    while a < b && primes[a.wrapping_add(1) & 511].to_u64() <= y {
+        a = a.wrapping_add(1)
+    }
+
+    let w5_bytes: [u8; 256] = [255u8; 256]
+    let k7: u64 = 7
+    while k7 < 2310 {
+        let q30 = k7.wrapping_mul(MAGIC_30) >> 32
+        let r30 = k7.wrapping_sub(q30.wrapping_mul(30))
+        let bi = w30_bit[r30 & 31].to_u64()
+        if bi < 8 {
+            let idx = q30 & 255
+            w5_bytes[idx] = w5_bytes[idx] & (255u8 ^ (1u64 << (bi & 7)).to_u8())
+        }
+        k7 = k7.wrapping_add(14)
+    }
+    let k11: u64 = 11
+    while k11 < 2310 {
+        let q30 = k11.wrapping_mul(MAGIC_30) >> 32
+        let r30 = k11.wrapping_sub(q30.wrapping_mul(30))
+        let bi = w30_bit[r30 & 31].to_u64()
+        if bi < 8 {
+            let idx = q30 & 255
+            w5_bytes[idx] = w5_bytes[idx] & (255u8 ^ (1u64 << (bi & 7)).to_u8())
+        }
+        k11 = k11.wrapping_add(22)
+    }
+    let k_dup: u64 = 0
+    while k_dup < 77 {
+        w5_bytes[k_dup.wrapping_add(77) & 255] = w5_bytes[k_dup & 255]
+        k_dup = k_dup.wrapping_add(1)
+    }
+
+    let w5_words: [u64; 16] = [0u64; 16]
+    let w5_pre: [u16; 16] = [0u16; 16]
+    let acc5: u64 = 0
+    let wi: u64 = 0
+    while wi < 10 {
+        let base = wi << 3
+        let b5 = if wi == 9 { 0u64 } else { w5_bytes[base.wrapping_add(5) & 255].to_u64() }
+        let b6 = if wi == 9 { 0u64 } else { w5_bytes[base.wrapping_add(6) & 255].to_u64() }
+        let b7 = if wi == 9 { 0u64 } else { w5_bytes[base.wrapping_add(7) & 255].to_u64() }
+        let word: u64 = w5_bytes[base & 255].to_u64()
+            | (w5_bytes[base.wrapping_add(1) & 255].to_u64() << 8)
+            | (w5_bytes[base.wrapping_add(2) & 255].to_u64() << 16)
+            | (w5_bytes[base.wrapping_add(3) & 255].to_u64() << 24)
+            | (w5_bytes[base.wrapping_add(4) & 255].to_u64() << 32)
+            | (b5 << 40)
+            | (b6 << 48)
+            | (b7 << 56)
+        w5_words[wi & 15] = word
+        w5_pre[wi & 15] = acc5.to_u16()
+        acc5 = acc5.wrapping_add(std.u64.popcount(word))
+        wi = wi.wrapping_add(1)
+    }
+
+    let recip35: [u64; 128] = [0u64; 128]
+    let pq: [u32; 128] = [0u32; 128]
+    let s1: i64 = 0
+    let q2310_0 = n.wrapping_mul(MAGIC_2310) >> 35
+    let rem_0 = n.wrapping_sub(q2310_0.wrapping_mul(2310))
+    let b_0 = rem_0.wrapping_mul(MAGIC_30) >> 32
+    let w_0 = b_0 >> 3
+    let sh_0 = ((b_0 & 7) << 3) & 63
+    let r30_0 = rem_0.wrapping_sub(b_0.wrapping_mul(30))
+    let m_0 = (1u64 << sh_0).wrapping_sub(1) | (w30_le[r30_0 & 31].to_u64() << sh_0)
+    s1 = q2310_0.wrapping_mul(480)
+        .wrapping_add(w5_pre[w_0 & 15].to_u64())
+        .wrapping_add(std.u64.popcount(w5_words[w_0 & 15] & m_0))
+        .to_i64()
+
+    let ri: u64 = 6
+    while ri <= a {
+        let p = primes[ri & 511].to_u64() | 1
+        let inv_p = MAGIC_64_POW35.wrapping_add(p).wrapping_sub(1) / p
+        recip35[ri & 127] = inv_p
+        let qm = n.wrapping_mul(inv_p) >> 35
+        pq[ri & 127] = qm.to_u32()
+        let q2310 = qm.wrapping_mul(MAGIC_2310) >> 35
+        let rem = qm.wrapping_sub(q2310.wrapping_mul(2310))
+        let b_idx = rem.wrapping_mul(MAGIC_30) >> 32
+        let w_idx = b_idx >> 3
+        let sh = ((b_idx & 7) << 3) & 63
+        let r30 = rem.wrapping_sub(b_idx.wrapping_mul(30))
+        let mask = (1u64 << sh).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << sh)
+        let phi_v = q2310.wrapping_mul(480)
+            .wrapping_add(w5_pre[w_idx & 15].to_u64())
+            .wrapping_add(std.u64.popcount(w5_words[w_idx & 15] & mask))
+        s1 = s1.wrapping_sub(phi_v.to_i64())
+        ri = ri.wrapping_add(1)
+    }
+
+    let semi: [u32; 4] = [221u32, 247u32, 299u32, 999u32]
+    let smi: u64 = 0
+    while smi < 3 {
+        let mv = semi[smi & 3]
+        if mv.to_u64() <= y {
+            let qm = (n32 / mv).to_u64()
+            let q2310 = qm.wrapping_mul(MAGIC_2310) >> 35
+            let rem = qm.wrapping_sub(q2310.wrapping_mul(2310))
+            let b_idx = rem.wrapping_mul(MAGIC_30) >> 32
+            let w_idx = b_idx >> 3
+            let sh = ((b_idx & 7) << 3) & 63
+            let r30 = rem.wrapping_sub(b_idx.wrapping_mul(30))
+            let mask = (1u64 << sh).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << sh)
+            let phi_v = q2310.wrapping_mul(480)
+                .wrapping_add(w5_pre[w_idx & 15].to_u64())
+                .wrapping_add(std.u64.popcount(w5_words[w_idx & 15] & mask))
+            s1 = s1.wrapping_add(phi_v.to_i64())
+        }
+        smi = smi.wrapping_add(1)
+    }
+
+    let y1 = y.to_u32().wrapping_add(1u32)
+    let max_xm = if y1 == 0u32 { 0 } else { (n32 / y1).to_u64() }
+    let n_bytes = (max_xm.wrapping_mul(MAGIC_30) >> 32).wrapping_add(1)
+    let n_words = n_bytes.wrapping_add(7) >> 3
+    let sieve: [u64; 256] = [0u64; 256]
+    let blk_cnt: [u16; 32] = [0u16; 32]
+    let w_pos: u64 = 0
+    let src_b: u64 = 0
+    while w_pos < n_words {
+        let word: u64 = w5_bytes[src_b & 255].to_u64()
+            | (w5_bytes[src_b.wrapping_add(1) & 255].to_u64() << 8)
+            | (w5_bytes[src_b.wrapping_add(2) & 255].to_u64() << 16)
+            | (w5_bytes[src_b.wrapping_add(3) & 255].to_u64() << 24)
+            | (w5_bytes[src_b.wrapping_add(4) & 255].to_u64() << 32)
+            | (w5_bytes[src_b.wrapping_add(5) & 255].to_u64() << 40)
+            | (w5_bytes[src_b.wrapping_add(6) & 255].to_u64() << 48)
+            | (w5_bytes[src_b.wrapping_add(7) & 255].to_u64() << 56)
+        src_b = src_b.wrapping_add(8)
+        if src_b >= 77 { src_b = src_b.wrapping_sub(77) }
+        sieve[w_pos & 255] = word
+        let b_slot = (w_pos >> 3) & 31
+        blk_cnt[b_slot] = blk_cnt[b_slot].wrapping_add(std.u64.popcount(word).to_u16())
+        w_pos = w_pos.wrapping_add(1)
+    }
+
+    let s2: i64 = 0
+    let si: u64 = 6
+    while si <= a {
+        let p = primes[si & 511].to_u64() | 1
+        let p2 = p.wrapping_mul(p)
+        if p2 > max_xm { break }
+        let inv_p = recip35[si & 127]
+        let m_lo = (y.wrapping_mul(inv_p) >> 35).wrapping_add(1)
+        let qi = si.wrapping_add(1)
+        while qi <= a && primes[qi & 511].to_u64() < m_lo {
+            qi = qi.wrapping_add(1)
+        }
+        while qi <= a {
+            let xm = pq[qi & 127].to_u64().wrapping_mul(inv_p) >> 35
+            if xm < p2 { break }
+            let b_idx = xm.wrapping_mul(MAGIC_30) >> 32
+            let w_idx = b_idx >> 3
+            let sub_b = b_idx & 7
+            let r30 = xm.wrapping_sub(b_idx.wrapping_mul(30))
+            let blk = w_idx >> 3
+            let acc: u64 = 0
+            let bj: u64 = 0
+            while bj < blk {
+                acc = acc.wrapping_add(blk_cnt[bj & 31].to_u64())
+                bj = bj.wrapping_add(1)
+            }
+            let wj = blk << 3
+            while wj < w_idx {
+                acc = acc.wrapping_add(std.u64.popcount(sieve[wj & 255]))
+                wj = wj.wrapping_add(1)
+            }
+            let shift = (sub_b << 3) & 63
+            let mask = (1u64 << shift).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << shift)
+            acc = acc.wrapping_add(std.u64.popcount(sieve[w_idx & 255] & mask))
+            s2 = s2.wrapping_add(acc.wrapping_sub(si.wrapping_sub(6)).to_i64())
+            qi = qi.wrapping_add(1)
+        }
+
+        let step2 = p << 1
+        let sb = step2.wrapping_mul(MAGIC_30) >> 32
+        let sr = step2.wrapping_sub(sb.wrapping_mul(30))
+        let cb = p2.wrapping_mul(MAGIC_30) >> 32
+        let cr = p2.wrapping_sub(cb.wrapping_mul(30))
+        let k = p2
+        while k <= max_xm {
+            let bit_r = w30_bit[cr & 31].to_u64()
+            if bit_r < 8 {
+                let w_idx = (cb >> 3) & 255
+                let bpos = ((cb & 7) << 3).wrapping_add(bit_r) & 63
+                let mask = 1u64 << bpos
+                let cur = sieve[w_idx]
+                if (cur & mask) != 0 {
+                    sieve[w_idx] = cur ^ mask
+                    let bslot = (w_idx >> 3) & 31
+                    blk_cnt[bslot] = blk_cnt[bslot].wrapping_sub(1u16)
+                }
+            }
+            k = k.wrapping_add(step2)
+            cb = cb.wrapping_add(sb)
+            cr = cr.wrapping_add(sr)
+            if cr >= 30 {
+                cr = cr.wrapping_sub(30)
+                cb = cb.wrapping_add(1)
+            }
+        }
+        si = si.wrapping_add(1)
+    }
+
+    let word_pre: [u16; 256] = [0u16; 256]
+    let w_acc: u64 = 0
+    let wp: u64 = 0
+    while wp < n_words {
+        word_pre[wp & 255] = w_acc.to_u16()
+        w_acc = w_acc.wrapping_add(std.u64.popcount(sieve[wp & 255]))
+        wp = wp.wrapping_add(1)
+    }
+
+    let ei: u64 = 6
+    while ei <= a {
+        let p = primes[ei & 511].to_u64() | 1
+        let p2 = p.wrapping_mul(p)
+        let inv_p = recip35[ei & 127]
+        let m_lo = (y.wrapping_mul(inv_p) >> 35).wrapping_add(1)
+        let qi = a
+        while qi > ei {
+            let qv = primes[qi & 511].to_u64()
+            if qv < m_lo { break }
+            let xm = pq[qi & 127].to_u64().wrapping_mul(inv_p) >> 35
+            if xm >= p2 { break }
+            if xm < p {
+                if xm >= 1 {
+                    s2 = s2.wrapping_add(1)
+                }
+            } else {
+                let b_idx = xm.wrapping_mul(MAGIC_30) >> 32
+                let w_idx = b_idx >> 3
+                let sub_b = b_idx & 7
+                let r30 = xm.wrapping_sub(b_idx.wrapping_mul(30))
+                let shift = (sub_b << 3) & 63
+                let mask = (1u64 << shift).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << shift)
+                let pi_xm = word_pre[w_idx & 255].to_u64()
+                    .wrapping_add(std.u64.popcount(sieve[w_idx & 255] & mask))
+                    .wrapping_add(4)
+                s2 = s2.wrapping_add(pi_xm.wrapping_sub(ei).wrapping_add(2).to_i64())
+            }
+            qi = qi.wrapping_sub(1)
+        }
+        ei = ei.wrapping_add(1)
+    }
+
+    let p2_sum: i64 = 0
+    let pi: u64 = a.wrapping_add(1)
+    while pi <= b {
+        let p = primes[pi & 511].to_u32() | 1u32
+        let q = (n32 / p).to_u64()
+        let b_idx = q.wrapping_mul(MAGIC_30) >> 32
+        let w_idx = b_idx >> 3
+        let sub_b = b_idx & 7
+        let r30 = q.wrapping_sub(b_idx.wrapping_mul(30))
+        let shift = (sub_b << 3) & 63
+        let mask = (1u64 << shift).wrapping_sub(1) | (w30_le[r30 & 31].to_u64() << shift)
+        let pi_q = word_pre[w_idx & 255].to_u64()
+            .wrapping_add(std.u64.popcount(sieve[w_idx & 255] & mask))
+            .wrapping_add(4)
+        p2_sum = p2_sum.wrapping_add(pi_q.wrapping_sub(pi.wrapping_sub(1)).to_i64())
+        pi = pi.wrapping_add(1)
+    }
+
+    s1.wrapping_add(s2).wrapping_add(a.to_i64()).wrapping_sub(1).wrapping_sub(p2_sum)
+}
+
+test "small, boundary, and 10^7 prime counts" {
+    assert solve(0) == 0
+    assert solve(1) == 0
+    assert solve(2) == 1
+    assert solve(10) == 4
+    assert solve(100) == 25
+    assert solve(1000) == 168
+    assert solve(10000) == 1229
+    assert solve(16383) == 1900
+    assert solve(16384) == 1900
+    assert solve(100000) == 9592
+    assert solve(1000000) == 78498
+    assert solve(9999990) == 664578
+    assert solve(9999991) == 664579
+    assert solve(9999999) == 664579
+    assert solve(10000000) == 664579
+}
